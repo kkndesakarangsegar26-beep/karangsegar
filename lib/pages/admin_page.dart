@@ -4,7 +4,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'perangkat_desa_page.dart';
 
-
 class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
 
@@ -34,16 +33,15 @@ class _AdminPageState extends State<AdminPage> {
   Future<String?> uploadImage() async {
     if (imageBytes == null) return null;
 
-    final filePath =
-        'posts/${DateTime.now().millisecondsSinceEpoch}_$imageName';
+    final path = 'posts/${DateTime.now().millisecondsSinceEpoch}_$imageName';
 
     await Supabase.instance.client.storage
         .from('posts-images')
-        .uploadBinary(filePath, imageBytes!);
+        .uploadBinary(path, imageBytes!);
 
     return Supabase.instance.client.storage
         .from('posts-images')
-        .getPublicUrl(filePath);
+        .getPublicUrl(path);
   }
 
   Future<void> savePost() async {
@@ -70,12 +68,20 @@ class _AdminPageState extends State<AdminPage> {
     imageBytes = null;
     imageName = null;
     editingPostId = null;
-
     setState(() {});
   }
 
   Future<void> deletePost(String id) async {
     await Supabase.instance.client.from('posts').delete().eq('id', id);
+    setState(() {});
+  }
+
+  void editPost(Map post) {
+    titleCtrl.text = post['title'];
+    contentCtrl.text = post['content'];
+    editingPostId = post['id'];
+    imageBytes = null;
+    imageName = null;
     setState(() {});
   }
 
@@ -107,8 +113,7 @@ class _AdminPageState extends State<AdminPage> {
         .limit(1)
         .single();
 
-    profilId = data['id'] as String;
-
+    profilId = data['id'];
     lakiCtrl.text = data['jumlah_laki'].toString();
     perempuanCtrl.text = data['jumlah_perempuan'].toString();
     dusunCtrl.text = data['jumlah_dusun'].toString();
@@ -124,23 +129,65 @@ class _AdminPageState extends State<AdminPage> {
   Future<void> saveProfil() async {
     if (profilId == null) return;
 
-    await Supabase.instance.client
-        .from('profil_desa')
-        .update({
-          'jumlah_laki': int.parse(lakiCtrl.text),
-          'jumlah_perempuan': int.parse(perempuanCtrl.text),
-          'jumlah_dusun': int.parse(dusunCtrl.text),
-          'ketinggian': ketinggianCtrl.text,
-          'latitude': double.parse(latCtrl.text),
-          'longitude': double.parse(lngCtrl.text),
-          'visi': visiCtrl.text,
-          'misi': misiCtrl.text,
-        })
-        .eq('id', profilId!);
+    await Supabase.instance.client.from('profil_desa').update({
+      'jumlah_laki': int.parse(lakiCtrl.text),
+      'jumlah_perempuan': int.parse(perempuanCtrl.text),
+      'jumlah_dusun': int.parse(dusunCtrl.text),
+      'ketinggian': ketinggianCtrl.text,
+      'latitude': double.parse(latCtrl.text),
+      'longitude': double.parse(lngCtrl.text),
+      'visi': visiCtrl.text,
+      'misi': misiCtrl.text,
+    }).eq('id', profilId!);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Profil desa berhasil diperbarui')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Profil diperbarui')));
+  }
+
+  // ===============================
+  // ANNOUNCEMENT
+  // ===============================
+  final announcementCtrl = TextEditingController();
+  DateTime? expiredDate;
+
+  Future<void> addAnnouncement() async {
+    if (announcementCtrl.text.isEmpty || expiredDate == null) return;
+
+    await Supabase.instance.client.from('announcements').insert({
+      'content': announcementCtrl.text,
+      'expired_at': expiredDate!.toIso8601String(),
+    });
+
+    announcementCtrl.clear();
+    expiredDate = null;
+    setState(() {});
+  }
+
+  Future<void> deleteAnnouncement(String id) async {
+    await Supabase.instance.client
+        .from('announcements')
+        .delete()
+        .eq('id', id);
+    setState(() {});
+  }
+
+  // ===============================
+  // DISPOSE
+  // ===============================
+  @override
+  void dispose() {
+    titleCtrl.dispose();
+    contentCtrl.dispose();
+    announcementCtrl.dispose();
+    lakiCtrl.dispose();
+    perempuanCtrl.dispose();
+    dusunCtrl.dispose();
+    ketinggianCtrl.dispose();
+    latCtrl.dispose();
+    lngCtrl.dispose();
+    visiCtrl.dispose();
+    misiCtrl.dispose();
+    super.dispose();
   }
 
   // ===============================
@@ -152,166 +199,162 @@ class _AdminPageState extends State<AdminPage> {
       appBar: AppBar(title: const Text('Admin Panel Desa')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ===============================
-            // EDIT PROFIL DESA
-            // ===============================
-            const Text(
-              'Edit Profil Desa',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-
-            if (loadingProfil)
-              const Center(child: CircularProgressIndicator())
-            else ...[
-              _input('Jumlah Laki-laki', lakiCtrl),
-              _input('Jumlah Perempuan', perempuanCtrl),
-              _input('Jumlah Dusun', dusunCtrl),
-              _input('Ketinggian (mdpl)', ketinggianCtrl),
-              _input('Latitude', latCtrl),
-              _input('Longitude', lngCtrl),
-              _input('Visi Desa', visiCtrl, maxLines: 3),
-              _input('Misi Desa', misiCtrl, maxLines: 4),
-              const SizedBox(height: 12),
-              ElevatedButton.icon(
-                onPressed: saveProfil,
-                icon: const Icon(Icons.save),
-                label: const Text('Simpan Profil Desa'),
-              ),
-            ],
-
-            const Divider(height: 50),
-
-
-            // ===============================
-            // KELOLA PERANGKAT DESA
-            // ===============================
-            const Divider(height: 40),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // PROFIL DESA
+          const Text('Edit Profil Desa',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          if (loadingProfil)
+            const CircularProgressIndicator()
+          else ...[
+            _input('Jumlah Laki-laki', lakiCtrl),
+            _input('Jumlah Perempuan', perempuanCtrl),
+            _input('Jumlah Dusun', dusunCtrl),
+            _input('Ketinggian', ketinggianCtrl),
+            _input('Latitude', latCtrl),
+            _input('Longitude', lngCtrl),
+            _input('Visi', visiCtrl, maxLines: 3),
+            _input('Misi', misiCtrl, maxLines: 3),
             ElevatedButton.icon(
-              icon: const Icon(Icons.groups),
-              label: const Text('Kelola Perangkat Desa'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              onPressed: () {
-                Navigator.push( 
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const PerangkatDesaPage(),
-                  ),
-                );
-              },
-            ),
-
-            const Divider(height: 50),
-
-
-            // ===============================
-            // KELOLA BERITA
-            // ===============================
-            const Text(
-              'Kelola Berita',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-
-            TextField(
-              controller: titleCtrl,
-              decoration: const InputDecoration(labelText: 'Judul Berita'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: contentCtrl,
-              decoration: const InputDecoration(labelText: 'Isi Berita'),
-              maxLines: 4,
-            ),
-            const SizedBox(height: 10),
-
-            Row(
-              children: [
-                ElevatedButton.icon(
-                  onPressed: pickImage,
-                  icon: const Icon(Icons.image),
-                  label: const Text('Pilih Gambar'),
-                ),
-                const SizedBox(width: 10),
-                if (imageBytes != null) const Text('✔ Gambar dipilih'),
-              ],
-            ),
-
-            const SizedBox(height: 10),
-            ElevatedButton(
-              onPressed: savePost,
-              child: Text(
-                editingPostId == null ? 'Tambah Berita' : 'Update Berita',
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            FutureBuilder(
-              future: Supabase.instance.client
-                  .from('posts')
-                  .select()
-                  .order('created_at', ascending: false),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) {
-                  return const CircularProgressIndicator();
-                }
-
-                final data = snapshot.data as List;
-
-                return ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: data.length,
-                  itemBuilder: (context, index) {
-                    final post = data[index];
-                    return Card(
-                      child: ListTile(
-                        leading: post['image_url'] != null
-                            ? Image.network(
-                                post['image_url'],
-                                width: 60,
-                                fit: BoxFit.cover,
-                              )
-                            : null,
-                        title: Text(post['title']),
-                        subtitle: Text(
-                          post['content'],
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () => deletePost(post['id']),
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
+              icon: const Icon(Icons.save),
+              label: const Text('Simpan Profil'),
+              onPressed: saveProfil,
             ),
           ],
-        ),
+
+          const Divider(height: 50),
+
+          // KELOLA PERANGKAT DESA
+          const Text('Kelola Perangkat Desa',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.groups),
+            label: const Text('Buka Manajemen Perangkat Desa'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const PerangkatDesaPage(),
+                ),
+              );
+            },
+          ),
+
+          const Divider(height: 50),
+
+          // ANNOUNCEMENT
+          const Text('Kelola Pengumuman / Event',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: announcementCtrl,
+            decoration: const InputDecoration(labelText: 'Isi Pengumuman'),
+            maxLines: 3,
+          ),
+          const SizedBox(height: 10),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.date_range),
+            label: Text(expiredDate == null
+                ? 'Pilih Tanggal Expired'
+                : expiredDate!.toString().split(' ')[0]),
+            onPressed: () async {
+              expiredDate = await showDatePicker(
+                context: context,
+                firstDate: DateTime.now(),
+                lastDate: DateTime(2100),
+                initialDate: DateTime.now(),
+              );
+              setState(() {});
+            },
+          ),
+          ElevatedButton(
+            onPressed: addAnnouncement,
+            child: const Text('Tambah Pengumuman'),
+          ),
+
+          const Divider(height: 50),
+
+          // BERITA
+          const Text('Kelola Berita',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          _input('Judul Berita', titleCtrl),
+          _input('Isi Berita', contentCtrl, maxLines: 3),
+          ElevatedButton.icon(
+            onPressed: pickImage,
+            icon: const Icon(Icons.image),
+            label: const Text('Pilih Gambar'),
+          ),
+          ElevatedButton(
+            onPressed: savePost,
+            child: Text(editingPostId == null
+                ? 'Tambah Berita'
+                : 'Update Berita'),
+          ),
+
+          const SizedBox(height: 20),
+
+          FutureBuilder(
+            future: Supabase.instance.client
+                .from('posts')
+                .select()
+                .order('created_at', ascending: false),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) {
+                return const CircularProgressIndicator();
+              }
+              final data = snapshot.data as List;
+
+              return ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: data.length,
+                itemBuilder: (_, i) {
+                  final post = data[i];
+                  return Card(
+                    child: ListTile(
+                      title: Text(post['title']),
+                      subtitle: Text(post['content'],
+                          maxLines: 2, overflow: TextOverflow.ellipsis),
+                      leading: post['image_url'] != null
+                          ? Image.network(post['image_url'],
+                              width: 60, fit: BoxFit.cover)
+                          : null,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit),
+                            onPressed: () => editPost(post),
+                          ),
+                          IconButton(
+                            icon:
+                                const Icon(Icons.delete, color: Colors.red),
+                            onPressed: () => deletePost(post['id']),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ]),
       ),
     );
   }
 
-  Widget _input(
-    String label,
-    TextEditingController ctrl, {
-    int maxLines = 1,
-  }) {
+  Widget _input(String label, TextEditingController c,
+      {int maxLines = 1}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
-        controller: ctrl,
+        controller: c,
         maxLines: maxLines,
         decoration: InputDecoration(
           labelText: label,
